@@ -9,7 +9,8 @@
   [:map [:engine [:vector CatalogEntry]]
    [:control [:vector :string]]
    [:mcp {:optional true} [:vector :map]]
-   [:reference-revision {:optional true} :string]])
+   [:reference-revision {:optional true} :string]
+   [:reference-version {:optional true} :string]])
 
 (def Request
   [:map [:id [:or :string [:and :int [:fn #(<= 0 %)]]]]

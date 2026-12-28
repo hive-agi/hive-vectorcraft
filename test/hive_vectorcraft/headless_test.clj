@@ -97,6 +97,35 @@
     (is (str/includes? (:hint d) "mcp --headless"))
     (is (str/includes? (:hint d) "no window"))))
 
+(deftest doctor-reports-catalog-and-program-versions
+  (let [entries {:engine [{:id "shape.rectangle" :label "Rectangle"}] :mcp []
+                 :control ["engine.execute" "document.inspect"]
+                 :reference-revision "afcec8a" :reference-version "0.27.0"}
+        t (headless/headless-transport {:cli (fake-cli) :getenv (fn [_] nil)})
+        _ (service/control entries t "document.inspect" {} 1)
+        d (:ok (service/doctor entries t))]
+    (try
+      (is (= "0.27.0" (get-in d [:catalog :version])))
+      (is (= {:catalog "0.27.0" :program "0.27.0" :match? true} (:versions d)))
+      (let [m (:ok (service/doctor (assoc entries :reference-version "0.26.0") t))]
+        (is (= {:catalog "0.26.0" :program "0.27.0" :match? false} (:versions m)))
+        (is (str/includes? (:hint m) "Version differs")))
+      (finally (port/close-transport! t)))))
+
+(deftest doctor-tells-what-to-do-about-another-version
+  (let [versioned (assoc entries :reference-version "0.27.0")
+        hint (fn [version]
+               (get-in (service/doctor versioned (reify port/TransportInfo
+                                                   (describe [_] {:kind :headless :available? true
+                                                                  :cli "vectorcraft-cli" :program version})))
+                       [:ok :hint]))]
+    (testing "an old program: use the version of the catalog, and no word of a window"
+      (is (str/includes? (hint "0.24.1") "Use VectorCraft 0.27.0."))
+      (is (not (str/includes? (hint "0.24.1") "egenerate")))
+      (is (not (str/includes? (hint "0.24.1") "running VectorCraft window"))))
+    (testing "a newer program (0.100 is newer than 0.27): the catalog may be made again"
+      (is (str/includes? (hint "0.100.0") "regenerate")))))
+
 (deftest a-missing-program-is-a-refusal
   (let [t (headless/headless-transport {:cli "/nonexistent/vectorcraft-cli" :getenv (fn [_] nil)})
         r (service/control entries t "document.inspect" {} 1)]

@@ -80,8 +80,8 @@ The addon builds a `SocketTransport` from `:control-port` (or the init config) o
 
 One `vectorcraft` tool with `command` = `catalog`, `doctor`, `call` or `control`:
 
-- `catalog`: no query returns counts and revision; query `engine`, `mcp`, `control` lists that section; any exact engine id returns its descriptor. Extracted data at reference revision `0f8040e`: **793** engine commands, **33** MCP tools and **28** control methods.
-- `doctor`: catalog revision, transport present or absent, actionable hint.
+- `catalog`: no query returns counts and revision; query `engine`, `mcp`, `control` lists that section; any exact engine id returns its descriptor. Extracted data at VectorCraft 0.27.0 (tag `v0.27.0`, revision `afcec8a`): **1185** engine commands (every command `vectorcraft-cli commands` lists that runs without a window; its other 555, marked `ui: true`, need the open window: `ui.*`, `window.*`, most of `view.*` ...), **33** MCP tools and **28** control methods.
+- `doctor`: catalog revision and version, transport kind (headless or window), control token status (never its value: `token wanted, none configured` when the window transport has none), program version against the catalog version (a clear hint when they differ), whether the program can run and why not, actionable hint naming the way without a window first.
 - `call`: `engine_command`, `params`, `id`; checks the exact catalog id and map params before dispatch (`engine.execute`).
 - `control`: `method`, `params`, `id`; any catalogued control method such as `document.inspect`, `ui.render`, `app.save`, `app.export`.
 
@@ -111,7 +111,7 @@ One `vectorcraft` tool with `command` = `catalog`, `doctor`, `call` or `control`
 
 ## Verify
 
-Cold suite: `clojure -J-Xmx2g -M:test` (golden + property + mutation trifecta for every public function, contract completeness read off the source files, a loopback round trip against a real socket). Portability: `bash dev/verify_portability.sh jvm cljw cljrs cljs`. Native: `cargo test` in `native/cabi` (see `docs/native-cabi.md`). Catalog: `clojure -M dev/extract_catalog.clj /path/to/vectorcraft`.
+Cold suite: `clojure -J-Xmx2g -M:test` (golden + property + mutation trifecta for every public function, contract completeness read off the source files, a loopback round trip against a real socket). Portability: `bash dev/verify_portability.sh jvm cljw cljrs cljs`. Native: `cargo test` in `native/cabi` (see `docs/native-cabi.md`). Catalog: `clojure -M dev/extract_catalog.clj /path/to/vectorcraft` (or `bb`); for an exported tree set `VECTORCRAFT_REV` and `VECTORCRAFT_VERSION`.
 
 ## Release
 
