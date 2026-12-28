@@ -7,7 +7,8 @@
             [hive-vectorcraft.service :as service]
             [hive-vectorcraft.stub :as stub]
             [hive-vectorcraft.transport.auth :as auth]
-            [hive-vectorcraft.transport.socket :as socket])
+            [hive-vectorcraft.transport.socket :as socket]
+            [hive-vectorcraft.port :as port])
   (:import (java.nio.file Files)
            (java.nio.file.attribute FileAttribute PosixFilePermissions)))
 
@@ -103,6 +104,30 @@
       (let [r (auth/resolve-token {} (env-of {"VECTORCRAFT_CONTROL_TOKEN_FILE" good}))]
         (is (str/ends-with? (:source r) "control.token")))
       (is (some? (:ok (auth/resolve-token {} (env-of {"VECTORCRAFT_CONTROL_TOKEN" token}))))))))
+
+(deftest a-token-pasted-as-a-path-is-not-printed
+  (doseq [[config env] [[{:token-ref {:scheme :file :path token}} {}]
+                        [{:token-ref {:scheme :file :path (str " " token "\n")}} {}]
+                        [{} {"VECTORCRAFT_CONTROL_TOKEN_FILE" token}]]
+          :let [r (auth/resolve-token config (env-of env))
+                status (auth/token-status config (env-of env))]]
+    (is (= :vectorcraft/token-refused (get-in r [:error :kind])))
+    (is (= :token-refused (:status status)))
+    (is (not-any? leaks? [r status (port/describe (socket/socket-transport (assoc config :getenv (env-of env))))]))))
+
+(deftest a-token-file-swapped-after-the-check-is-refused
+  (let [dir (tmp-dir)
+        good (secret-file! dir "control.token" token "rw-------")
+        other (secret-file! dir "other.token" other-token "rw-------")
+        path #(java.nio.file.Paths/get % (make-array String 0))
+        swap-then-open (fn [p]
+                         (Files/move (path other) (path good)
+                                     (into-array java.nio.file.CopyOption
+                                                 [java.nio.file.StandardCopyOption/REPLACE_EXISTING]))
+                         (Files/newInputStream p (make-array java.nio.file.OpenOption 0)))
+        r (#'auth/read-trusted good swap-then-open)]
+    (is (= :vectorcraft/token-refused (get-in r [:error :kind])))
+    (is (not (leaks? r)))))
 
 (deftest no-token-configured-is-nil-and-doctor-says-so
   (is (nil? (auth/resolve-token {} (env-of {}))))

@@ -48,20 +48,30 @@
            :file (and (string? (:path ref)) (not (str/blank? (:path ref))))
            false))))
 
+(defn- token-like?
+  "Whether `path` holds a run of 32 or more hex digits as a whole path segment: a pasted token."
+  [path]
+  (and (string? path) (boolean (re-find #"(?:^|[/\s])[0-9A-Fa-f]{32,}\s*$" path))))
+
 (defn- ref-of
   "The TokenRef a configuration names: :token-ref, else VECTORCRAFT_CONTROL_TOKEN, else
    VECTORCRAFT_CONTROL_TOKEN_FILE, else nil (none configured). A configured :token-ref that is not
-   a reference is a refusal, never used as a token."
+   a reference, and a path that is a token, are refusals that do not repeat it."
   [config getenv]
-  (let [configured (:token-ref config)]
+  (let [configured (:token-ref config)
+        env-file (env-value getenv "VECTORCRAFT_CONTROL_TOKEN_FILE")
+        refuse #(core/refusal :vectorcraft/token-refused %)]
     (cond
+      (and (map? configured) (= :file (:scheme configured)) (token-like? (:path configured)))
+      (refuse "The :path of :token-ref looks like the token itself, not a file. Put the token in a file only you can read and name that file; never put the token value in config.")
       (some? configured)
       (if (valid-ref? configured)
         configured
-        (core/refusal :vectorcraft/token-refused
-                      "Configure :token-ref as a reference, {:scheme :env :name \"VECTORCRAFT_CONTROL_TOKEN\"} or {:scheme :file :path \"...\"}; never put the token value in config."))
+        (refuse "Configure :token-ref as a reference, {:scheme :env :name \"VECTORCRAFT_CONTROL_TOKEN\"} or {:scheme :file :path \"...\"}; never put the token value in config."))
       (env-value getenv "VECTORCRAFT_CONTROL_TOKEN") {:scheme :env :name "VECTORCRAFT_CONTROL_TOKEN"}
-      (env-value getenv "VECTORCRAFT_CONTROL_TOKEN_FILE") {:scheme :file :path (env-value getenv "VECTORCRAFT_CONTROL_TOKEN_FILE")}
+      (token-like? env-file)
+      (refuse "VECTORCRAFT_CONTROL_TOKEN_FILE looks like the token itself, not a file. Name the token file there, or use VECTORCRAFT_CONTROL_TOKEN for the token.")
+      env-file {:scheme :file :path env-file}
       :else nil)))
 
 (defn- source-name [ref]
@@ -76,28 +86,49 @@
   (when-not (re-matches #"[0-9A-Fa-f]{32,1024}" value)
     "does not hold 32 to 1024 hex characters, which VectorCraft 0.27.0's control port requires"))
 
+(defn- same-file? [^PosixFileAttributes a ^PosixFileAttributes b]
+  (and (some? (.fileKey a)) (= (.fileKey a) (.fileKey b))))
+
+(defn- open-file
+  "Open `p` for reading; a symbolic link is refused by the open itself."
+  [p]
+  (Files/newInputStream p (into-array java.nio.file.OpenOption [LinkOption/NOFOLLOW_LINKS])))
+
+(defn- file-attributes ^PosixFileAttributes [p]
+  (Files/readAttributes ^java.nio.file.Path p PosixFileAttributes
+                        ^"[Ljava.nio.file.LinkOption;" (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])))
+
 (defn- read-trusted
   "Read a small secret file as text: refuse a symlink, a non-regular file, a file another user
-   owns, one other users can access, and one over max-token-bytes. Never reports the contents."
-  [path]
-  (let [p (Paths/get ^String (expand-home path) (make-array String 0))
-        nofollow (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])
-        refuse (fn [problem] (core/refusal :vectorcraft/token-refused (str path ": " problem ". " token-file-advice)))]
-    (try
-      (let [attrs ^PosixFileAttributes (Files/readAttributes p PosixFileAttributes ^"[Ljava.nio.file.LinkOption;" nofollow)]
-        (cond
-          (.isSymbolicLink attrs) (refuse "is a symbolic link, which could point at another user's file")
-          (not (.isRegularFile attrs)) (refuse "is not a regular file")
-          (not= (.getName (.owner attrs)) (System/getProperty "user.name"))
-          (refuse (str "is owned by another user (" (.getName (.owner attrs)) ")"))
-          (not (re-matches #"r[w-][x-]------" (PosixFilePermissions/toString (.permissions attrs))))
-          (refuse (str "other users have access to it (mode " (PosixFilePermissions/toString (.permissions attrs)) "; it must be readable by you alone)"))
-          (> (Files/size p) max-token-bytes) (refuse "is too large for a token file")
-          :else {:ok (String. (Files/readAllBytes p) StandardCharsets/UTF_8)}))
-      (catch java.nio.file.NoSuchFileException _
-        (core/refusal :vectorcraft/token-missing (str path ": no such token file; start VectorCraft with --control-token-file so it writes one, or set VECTORCRAFT_CONTROL_TOKEN.")))
-      (catch Exception e
-        (refuse (str "could not be read (" (.getSimpleName (class e)) ")"))))))
+   owns, one other users can access, one over max-token-bytes, and one that `open` (path -> stream)
+   finds to be another file than the checked one. Never reports the contents."
+  ([path] (read-trusted path open-file))
+  ([path open]
+   (let [refuse (fn [problem] (core/refusal :vectorcraft/token-refused (str path ": " problem ". " token-file-advice)))]
+     (try
+       (let [p (Paths/get ^String (expand-home path) (make-array String 0))
+             attrs (file-attributes p)
+             mode (PosixFilePermissions/toString (.permissions attrs))]
+         (cond
+           (.isSymbolicLink attrs) (refuse "is a symbolic link, which could point at another user's file")
+           (not (.isRegularFile attrs)) (refuse "is not a regular file")
+           (not= (.getName (.owner attrs)) (System/getProperty "user.name"))
+           (refuse (str "is owned by another user (" (.getName (.owner attrs)) ")"))
+           (not (re-matches #"r[w-][x-]------" mode))
+           (refuse (str "other users have access to it (mode " mode "; it must be readable by you alone)"))
+           (> (.size attrs) max-token-bytes) (refuse "is too large for a token file")
+           :else
+           (with-open [in ^java.io.InputStream (open p)]
+             (let [bytes (.readNBytes in (inc max-token-bytes))]
+               ;; The name still means the checked file after the open, so the open file is that one.
+               (cond
+                 (not (same-file? attrs (file-attributes p))) (refuse "was replaced while it was read")
+                 (> (alength bytes) max-token-bytes) (refuse "is too large for a token file")
+                 :else {:ok (String. bytes StandardCharsets/UTF_8)})))))
+       (catch java.nio.file.NoSuchFileException _
+         (core/refusal :vectorcraft/token-missing (str path ": no such token file; start VectorCraft with --control-token-file so it writes one, or set VECTORCRAFT_CONTROL_TOKEN.")))
+       (catch Exception e
+         (refuse (str "could not be read (" (.getSimpleName (class e)) ")")))))))
 
 (defn- read-ref
   "Resolve one TokenRef: {:ok Redacted :source string} or a refusal naming the source."

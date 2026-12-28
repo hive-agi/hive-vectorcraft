@@ -27,6 +27,14 @@ The three details are crops of the same live render, not separate runs.
 {"command":"call","engine_command":"file.new","params":{"width":600,"height":400}}
 ```
 
+What the session without a window does:
+
+- **Program**: `:cli`, else `VECTORCRAFT_CLI`, else the first `vectorcraft-cli` on `PATH` that is 0.27.0 or newer. An older one on `PATH` is passed over (doctor names it); an older one that you configured is refused with its version.
+- **Time limit**: `:timeout-ms` for one request (default 120000). A program that does not answer in time is ended, and the next call starts a new session. So does a program that crashed. Unsaved documents of the ended session are lost, and doctor says so; no command is sent a second time.
+- **Files**: `:read-roots` and `:write-roots` (lists of folders) confine what it may read and write.
+- **Control methods**: 8 of the 28 work: `engine.execute`, `engine.commands`, `document.inspect`, `ui.render`, `ui.screenshot`, `app.open`, `app.save` and `app.export`. The other 20 (`ui.inspect`, `ui.click`, `ui.menu.*`, `ui.dialog.*`, `app.quit` ...) act on the open window and are refused with `:vectorcraft/needs-window`.
+- **Pictures**: `ui.render` and `ui.screenshot` with a `path` write the PNG and answer its size and path; the picture itself is not in the answer.
+
 ### The open window (optional)
 
 To drive the running desktop app instead, configure a port and start VectorCraft 0.27.0 with a control token file (owner-only, mode 600; the app rejects a file other users can read, and creates it if missing):
@@ -72,8 +80,8 @@ The addon builds a `SocketTransport` from `:control-port` (or the init config) o
 
 One `vectorcraft` tool with `command` = `catalog`, `doctor`, `call` or `control`:
 
-- `catalog`: no query returns counts and revision; query `engine`, `mcp`, `control` lists that section; any exact engine id returns its descriptor. Extracted data at VectorCraft 0.27.0 (tag `v0.27.0`, revision `afcec8a`): **875** engine commands, **33** MCP tools and **28** control methods.
-- `doctor`: catalog revision and version, transport kind (headless or window), control token status (never its value: `token wanted, none configured` when the window transport has none), program version against the catalog version (a clear hint when they differ), actionable hint naming the way without a window first.
+- `catalog`: no query returns counts and revision; query `engine`, `mcp`, `control` lists that section; any exact engine id returns its descriptor. Extracted data at VectorCraft 0.27.0 (tag `v0.27.0`, revision `afcec8a`): **1185** engine commands (every command `vectorcraft-cli commands` lists that runs without a window; its other 555, marked `ui: true`, need the open window: `ui.*`, `window.*`, most of `view.*` ...), **33** MCP tools and **28** control methods.
+- `doctor`: catalog revision and version, transport kind (headless or window), control token status (never its value: `token wanted, none configured` when the window transport has none), program version against the catalog version (a clear hint when they differ), whether the program can run and why not, actionable hint naming the way without a window first.
 - `call`: `engine_command`, `params`, `id`; checks the exact catalog id and map params before dispatch (`engine.execute`).
 - `control`: `method`, `params`, `id`; any catalogued control method such as `document.inspect`, `ui.render`, `app.save`, `app.export`.
 
@@ -103,7 +111,7 @@ One `vectorcraft` tool with `command` = `catalog`, `doctor`, `call` or `control`
 
 ## Verify
 
-Cold suite: `clojure -J-Xmx2g -M:test` (golden + property + mutation trifecta for every public function, contract completeness read off the source files, a loopback round trip against a real socket). Portability: `bash dev/verify_portability.sh jvm cljw cljrs cljs`. Native: `cargo test` in `native/cabi` (see `docs/native-cabi.md`). Catalog: `clojure -M dev/extract_catalog.clj /path/to/vectorcraft`.
+Cold suite: `clojure -J-Xmx2g -M:test` (golden + property + mutation trifecta for every public function, contract completeness read off the source files, a loopback round trip against a real socket). Portability: `bash dev/verify_portability.sh jvm cljw cljrs cljs`. Native: `cargo test` in `native/cabi` (see `docs/native-cabi.md`). Catalog: `clojure -M dev/extract_catalog.clj /path/to/vectorcraft` (or `bb`); for an exported tree set `VECTORCRAFT_REV` and `VECTORCRAFT_VERSION`.
 
 ## Release
 

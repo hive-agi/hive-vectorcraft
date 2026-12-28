@@ -35,8 +35,10 @@
         (recur (inc i) (if delim? (inc i) start) depth' quoted' escaped'
                (if delim? (conj result (str/trim (subs body start i))) result))))))
 
-(defn literal [s]
-  (try (edn/read-string s) (catch Exception _ s)))
+(defn literal
+  "The value of a Rust literal; a string that goes on after a backslash at a line end is joined."
+  [s]
+  (try (edn/read-string (str/replace s #"\\\n\s*" "")) (catch Exception _ s)))
 
 (defn split-on [text delimiter]
   (loop [start 0 pieces []]
@@ -52,19 +54,59 @@
         values)
       values)))
 
-(defn engine [root]
-  (let [dir (io/file root "crates/engine/src/cmd")]
-    (->> (file-seq dir)
-         (filter #(and (.isFile %) (str/ends-with? (.getName %) ".rs")))
-         (mapcat (fn [file]
-                   (for [call (calls (slurp file) "cmd!(")
-                         :let [parts (fields call)]
-                         :when (and (<= 7 (count parts)) (string? (literal (first parts)))
-                                    (str/starts-with? (first parts) "\""))]
-                     {:id (literal (nth parts 0)) :label (literal (nth parts 1))
-                      :params (literal (nth parts 4))
-                      :source (str "crates/engine/src/cmd/" (.getName file))})))
-         (sort-by :id) vec)))
+(defn- text-styles
+  "The commands of cmd/textstyles.rs. Its `spec(id, label, menu, params, ...)` calls stand partly
+   in the macro `style_cmds!(kind, $p, $menu, $what, $bounds)`, with ids built by `concat!`: read
+   them once for each use of the macro."
+  [root]
+  (let [file "crates/engine/src/cmd/textstyles.rs"
+        text (slurp (io/file root file))
+        uses (for [use (calls text "style_cmds!(") :let [[_ p _ what bounds] (map literal (fields use))]]
+               {"$p" p "$what" what "$bounds" bounds})
+        load-params (some->> text (re-find #"(?s)const LOAD_PARAMS: &str = (\".*?[^\\]\");") second literal)
+        value (fn value [vars expr]
+                (cond
+                  (str/starts-with? expr "concat!(") (apply str (map #(value vars %) (fields (first (calls expr "concat!(")))))
+                  (= "LOAD_PARAMS" expr) load-params
+                  (str/starts-with? expr "$") (get vars expr)
+                  :else (literal expr)))]
+    (for [call (calls text "spec(")
+          :let [parts (fields call)]
+          :when (some #(str/starts-with? (first parts) %) ["\"" "concat!("])
+          vars (if (str/includes? (first parts) "$") uses [{}])]
+      {:id (value vars (nth parts 0)) :label (value vars (nth parts 1)) :params (value vars (nth parts 3))
+       :source file})))
+
+(defn- host-commands
+  "HOST_COMMANDS of the headless server, (id, label, params) each: file.open, tool.select ..."
+  [root]
+  (let [path "crates/mcp/src/headless.rs"
+        text (slurp (io/file root path))
+        start (str/index-of text "const HOST_COMMANDS")
+        table (subs text start (str/index-of text "\n];" start))]
+    (for [call (calls (subs table (str/index-of table "= &[")) "(")
+          :let [[id label params] (map literal (fields call))]]
+      {:id id :label label :params params :source path})))
+
+(defn engine
+  "Every command a session without a window runs: the registry's `cmd!` entries (`cmd!(query ...)`
+   are the read commands), the text style commands built from a macro, and the commands the
+   headless server adds itself. The commands of the open window (`ui: true` in
+   `vectorcraft-cli commands`) are registered elsewhere and are left out."
+  [root]
+  (let [registry (for [file (file-seq (io/file root "crates/engine/src/cmd"))
+                       :when (and (.isFile file) (str/ends-with? (.getName file) ".rs"))
+                       call (calls (slurp file) "cmd!(")
+                       :let [parts (fields (str/replace-first (str/triml call) #"^query\s+" ""))]
+                       :when (and (<= 7 (count parts)) (str/starts-with? (first parts) "\""))]
+                   {:id (literal (nth parts 0)) :label (literal (nth parts 1))
+                    :params (literal (nth parts 4))
+                    :source (str "crates/engine/src/cmd/" (.getName file))})
+        entries (vec (sort-by :id (concat registry (text-styles root) (host-commands root))))]
+    (when-not (= (count entries) (count (set (map :id entries))))
+      (throw (ex-info "A command id was extracted twice"
+                      {:ids (keep (fn [[id n]] (when (< 1 n) id)) (frequencies (map :id entries)))})))
+    entries))
 
 (defn- relative [root file]
   (str (.relativize (.toPath (.getCanonicalFile (io/file root)))

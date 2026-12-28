@@ -43,12 +43,12 @@
 
 (deftrifecta resolve-transport-contract addon/resolve-transport
   {:golden-path "test/golden/resolve-transport.edn"
-   :cases {:injected [{:transport :injected-port} {:control-port 7979} nil]
-           :configured [{} {:control-port 7979} nil]
-           :init-config [{:control-port 8080} {} nil]
-           :absent [{} {} nil]}
+   :cases {:injected [{:transport :injected-port} {:control-port 7979} (constantly nil)]
+           :configured [{} {:control-port 7979} (constantly nil)]
+           :init-config [{:control-port 8080} {} (constantly nil)]
+           :absent [{} {} (constantly nil)]}
    :apply? true :xf transport-view
-   :gen (gen/tuple (gen/return {}) (gen/fmap #(hash-map :control-port %) (gen/choose 1 65535)) (gen/return nil))
+   :gen (gen/tuple (gen/return {}) (gen/fmap #(hash-map :control-port %) (gen/choose 1 65535)) (gen/return (constantly nil)))
    :pred #(= "127.0.0.1" (:host (transport-view %))) :num-tests 80
    :mutations [["ignore-config" (fn [_cfg _configuration _getenv] nil)]]})
 

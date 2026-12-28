@@ -1,4 +1,5 @@
-{:is-error {:ok true, :result nil},
- :json {:ok true, :result nil},
- :rpc-error {:ok true, :result nil},
- :text {:ok true, :result nil}}
+{:is-error {:ok false, :error "boom"},
+ :json {:ok true, :result {:ok 1}},
+ :picture {:ok true, :result {:width 40}},
+ :rpc-error {:ok false, :error "bad"},
+ :text {:ok true, :result "plain"}}
