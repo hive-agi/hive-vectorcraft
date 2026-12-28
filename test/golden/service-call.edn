@@ -2,7 +2,7 @@
  {:error
   {:kind :vectorcraft/no-transport,
    :hint
-   "Inject a ControlTransport; wave 1 includes a recording stub only, not a live client."}},
+   "No transport configured. For the open window: set :control-port (or VECTORCRAFT_CONTROL_PORT), with the control token. Without a window: put vectorcraft-cli 0.27.0 on PATH (usr/bin in the AppImage) or set :cli / VECTORCRAFT_CLI."}},
  :unknown
  {:error
   {:kind :vectorcraft/unknown-command,

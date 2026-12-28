@@ -35,18 +35,21 @@
     (is (= 1 (count @calls)))
     (is (= :vectorcraft/no-transport (get-in (service/call entries nil "shape.rectangle" {} 1) [:error :kind])))))
 
-(deftest addon-mounts-without-transport
-  (let [instance (addon/addon-ctor {})]
+(deftest addon-mounts-without-a-configured-window
+  (let [instance (addon/addon-ctor {:transport (stub/stub {:ok true :result {:id 7}})})]
     (is (:success? (protocol/initialize! instance {})))
-    (is (= :degraded (:status (protocol/health instance))))
+    (is (= :ok (:status (protocol/health instance))))
     (let [definition (first (protocol/tools instance))
           handler (:handler definition)]
       (is (= "vectorcraft" (:name definition)))
-      (is (= true (:isError (handler {"command" "call" "engine_command" "shape.rectangle"}))))
       (is (= true (:isError (handler {"command" "call" "engine_command" "shape.rectangle" "params" nil}))))
       (is (= true (:isError (handler {"command" "call" "engine_command" "shape.rectangle" "id" -1}))))
       (is (= true (:isError (handler {"command" "wrong"}))))
       (is (not (:isError (handler {"command" "doctor"})))))
+    (protocol/shutdown! instance))
+  (let [instance (addon/addon-ctor {:getenv (constantly nil)})]
+    (is (:success? (protocol/initialize! instance {})))
+    (is (= :headless (:transport (:details (protocol/health instance)))))
     (protocol/shutdown! instance)))
 
 (deftest reference-catalog-loaded

@@ -6,7 +6,7 @@ This image came from a live VectorCraft session controlled through hive-vectorcr
 
 ## Follow the run
 
-1. Start VectorCraft with `vectorcraft --control 7979`. The addon opens a loopback socket to that port. Do not expose the port to untrusted networks: the upstream control protocol has no authentication.
+1. The run used an older VectorCraft, started with `vectorcraft --control 7979`; versions up to 0.24.1 had no authentication. VectorCraft 0.27.0 wants a control token: start it with `vectorcraft --control 7979 --control-token-file FILE` and give the addon the same file. The addon opens a loopback socket to that port. Do not expose the port to untrusted networks.
 2. Create an 809 × 500 golden-rectangle artboard with `file.new`. Build the honeycomb with `shape.polygon`, then apply `paint.setFill`, `paint.setStroke`, `stroke.set` and `transparency.set`. The run drew 240 cells lit along the spiral.
 3. Use `path.create` with SVG arcs for the golden spiral. Add 48 phi-scaled hexagons and a bee at the eye. `shape.rectangle`, `shape.ellipse` and `text.create` supplied other shapes and lettering.
 4. Use `ui.render` to see the result, then `app.save` and `app.export` to keep the editable document and exported art. The complete run used about 600 calls through the live control channel.
@@ -23,7 +23,7 @@ For a drawing operation, use the engine-command route:
 {"command":"call","engine_command":"shape.polygon","params":{"cx":200,"cy":160,"radius":50,"sides":6,"rotation":30}}
 ```
 
-The port defaults to 7979 in the [manifest](../../resources/META-INF/hive-addons/hive-vectorcraft.edn). Put `"hive.vectorcraft" {:control-port 7979}` under `:addons` in hive-mcp's `config.edn`. See the [README](../../README.md#try-it) for setup. `catalog` can list engine and control names; `doctor` reports whether the transport is present. The socket client returns a transport error if the app is not listening instead of faking a result.
+There is no default port: without `:control-port` the addon runs `vectorcraft-cli mcp --headless` and opens no window. To draw in the open window, put `"hive.vectorcraft" {:control-port 7979 :token-ref {:scheme :file :path "FILE"}}` under `:addons` in hive-mcp's `config.edn`. See the [README](../../README.md#try-it-the-way-without-a-window-default) for setup. `catalog` can list engine and control names; `doctor` reports whether the transport is present. The socket client returns a transport error if the app is not listening instead of faking a result.
 
 ## Look closer
 

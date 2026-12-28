@@ -1,0 +1,27 @@
+{:bad-ref
+ {:error
+  {:kind :vectorcraft/token-refused,
+   :hint
+   "Configure :token-ref as a reference, {:scheme :env :name \"VECTORCRAFT_CONTROL_TOKEN\"} or {:scheme :file :path \"...\"}; never put the token value in config."}},
+ :env
+ {:ok "#<redacted>",
+  :source "environment variable VECTORCRAFT_CONTROL_TOKEN"},
+ :env-file
+ {:error
+  {:kind :vectorcraft/token-missing,
+   :hint
+   "<tmp>/control.token: no such token file; start VectorCraft with --control-token-file so it writes one, or set VECTORCRAFT_CONTROL_TOKEN.",
+   :source "token file /tmp/hive-vectorcraft-auth0/control.token"}},
+ :missing
+ {:error
+  {:kind :vectorcraft/token-missing,
+   :hint
+   "VECTORCRAFT_CONTROL_TOKEN is not set in the hive JVM's environment; export the token VectorCraft was started with before starting hive, or use :token-ref {:scheme :file :path ...}.",
+   :source "environment variable VECTORCRAFT_CONTROL_TOKEN"}},
+ :none nil,
+ :short
+ {:error
+  {:kind :vectorcraft/token-refused,
+   :hint
+   "The environment variable VECTORCRAFT_CONTROL_TOKEN does not hold 32 to 1024 hex characters, which VectorCraft 0.27.0's control port requires.",
+   :source "environment variable VECTORCRAFT_CONTROL_TOKEN"}}}

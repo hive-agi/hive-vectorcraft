@@ -1,0 +1,5 @@
+{:none
+ [{:id 2, :method "document.inspect", :params {:token "<redacted>"}}],
+ :token
+ [{:id "auth", :method "auth", :params {:token "<redacted>"}}
+  {:id 1, :method "document.inspect", :params {:token "<redacted>"}}]}
