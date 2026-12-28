@@ -100,13 +100,24 @@
        vec))
 
 (defn- head-sha
-  "Short HEAD sha of the reference checkout, so :reference-revision names what was read."
+  "Short revision of the reference checkout, so :reference-revision names what was read. An
+   exported tree (git archive) is not a checkout: pass VECTORCRAFT_REV and VECTORCRAFT_VERSION."
   [root]
-  (let [process (.start (ProcessBuilder. ["git" "-C" (str root) "rev-parse" "--short=7" "HEAD"]))
-        sha (str/trim (slurp (.getInputStream process)))]
-    (when-not (zero? (.waitFor process))
-      (throw (ex-info "Reference root is not a git checkout" {:root root})))
-    sha))
+  (or (System/getenv "VECTORCRAFT_REV")
+      (let [process (.start (ProcessBuilder. ["git" "-C" (str root) "rev-parse" "--short=7" "HEAD"]))
+            sha (str/trim (slurp (.getInputStream process)))]
+        (when-not (zero? (.waitFor process))
+          (throw (ex-info "Reference root is not a git checkout; set VECTORCRAFT_REV" {:root root})))
+        sha)))
+
+(defn- head-version
+  "The reference program version: VECTORCRAFT_VERSION, else the exact tag on HEAD, else nil."
+  [root]
+  (or (System/getenv "VECTORCRAFT_VERSION")
+      (let [process (.start (ProcessBuilder. ["git" "-C" (str root) "describe" "--tags" "--exact-match" "HEAD"]))
+            tag (str/trim (slurp (.getInputStream process)))]
+        (when (zero? (.waitFor process))
+          (str/replace tag #"^v" "")))))
 
 (defn control [root]
   (let [lines (str/split-lines (slurp (io/file root "docs/control-protocol.md")))
@@ -127,8 +138,9 @@
 
 (defn -main [root]
   (when-not root (throw (ex-info "Supply VectorCraft reference checkout root" {})))
-  (let [catalog {:reference-revision (head-sha root) :engine (engine root)
-                 :mcp (mcp root) :control (control root)}]
+  (let [catalog (cond-> {:reference-revision (head-sha root) :engine (engine root)
+                         :mcp (mcp root) :control (control root)}
+                  (head-version root) (assoc :reference-version (head-version root)))]
     (when (or (empty? (:engine catalog)) (empty? (:mcp catalog)) (empty? (:control catalog)))
       (throw (ex-info "Incomplete extraction" (update-vals (dissoc catalog :reference-revision) count))))
     (with-open [writer (io/writer "resources/hive_vectorcraft/catalog.edn")]

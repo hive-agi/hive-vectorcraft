@@ -72,8 +72,8 @@ The addon builds a `SocketTransport` from `:control-port` (or the init config) o
 
 One `vectorcraft` tool with `command` = `catalog`, `doctor`, `call` or `control`:
 
-- `catalog`: no query returns counts and revision; query `engine`, `mcp`, `control` lists that section; any exact engine id returns its descriptor. Extracted data at reference revision `0f8040e`: **793** engine commands, **33** MCP tools and **28** control methods.
-- `doctor`: catalog revision, transport present or absent, actionable hint.
+- `catalog`: no query returns counts and revision; query `engine`, `mcp`, `control` lists that section; any exact engine id returns its descriptor. Extracted data at VectorCraft 0.27.0 (tag `v0.27.0`, revision `afcec8a`): **875** engine commands, **33** MCP tools and **28** control methods.
+- `doctor`: catalog revision and version, transport kind (headless or window), control token status (never its value: `token wanted, none configured` when the window transport has none), program version against the catalog version (a clear hint when they differ), actionable hint naming the way without a window first.
 - `call`: `engine_command`, `params`, `id`; checks the exact catalog id and map params before dispatch (`engine.execute`).
 - `control`: `method`, `params`, `id`; any catalogued control method such as `document.inspect`, `ui.render`, `app.save`, `app.export`.
 

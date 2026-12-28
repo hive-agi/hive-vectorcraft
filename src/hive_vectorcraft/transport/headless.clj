@@ -84,14 +84,15 @@
           (recur (inc n)))))))
 
 (defn- initialize!
-  "Run the MCP handshake on a line client: initialize then notifications/initialized."
+  "Run the MCP handshake on a line client: initialize then notifications/initialized. Returns the
+   client with :server-info (serverInfo map from the reply, for doctor's version check)."
   [client]
   (let [reply (rpc! client 0 "initialize" {"protocolVersion" "2025-06-18" "capabilities" {}
                                            "clientInfo" {"name" "hive-vectorcraft" "version" "0.2.0"}})]
     (when (:error reply)
       (throw (ex-info (str "vectorcraft-cli mcp initialize failed: " (get-in reply [:error :message])) {})))
     ((:send-line client) (str (json/write-str {:jsonrpc "2.0" :method "notifications/initialized" "params" {}}) "\n"))
-    client))
+    (assoc client :server-info (get-in reply [:result :serverInfo]))))
 
 (defn- program [config getenv]
   (or (:cli config) (some-> (getenv "VECTORCRAFT_CLI") not-empty) (:cli default-config)))
@@ -146,9 +147,12 @@
         (mcp-result (rpc! client id "tools/call" (headless-tool-call request))))))
   port/TransportInfo
   (describe [_]
-    {:kind :headless
-     :available? (not (boolean (:error @state)))
-     :cli (program config getenv)})
+    (locking lock
+      (ensure-child! state config getenv)
+      {:kind :headless
+       :available? (not (boolean (:error @state)))
+       :cli (program config getenv)
+       :program (get-in @state [:client :server-info :version])}))
   port/TransportLifecycle
   (close-transport! [_]
     (locking lock

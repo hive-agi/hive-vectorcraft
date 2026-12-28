@@ -54,7 +54,8 @@
 
 (deftest reference-catalog-loaded
   (let [actual (catalog/load-catalog)]
-    (is (= 793 (count (:engine actual))))
+    (is (= 875 (count (:engine actual))))
+    (is (= "0.27.0" (:reference-version actual)))
     (is (= 33 (count (:mcp actual))))
     (is (= 28 (count (:control actual))))
     (is (some #(= "ui.dialog.confirm" %) (:control actual)))

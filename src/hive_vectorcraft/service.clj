@@ -13,9 +13,10 @@
     "engine" {:ok (:engine entries)}
     "mcp" {:ok (:mcp entries)}
     "control" {:ok (:control entries)}
-    nil {:ok {:revision (:reference-revision entries)
-              :engine (count (:engine entries)) :mcp (count (:mcp entries))
-              :control (count (:control entries))}}
+    nil {:ok (cond-> {:revision (:reference-revision entries)
+                      :engine (count (:engine entries)) :mcp (count (:mcp entries))
+                      :control (count (:control entries))}
+               (:reference-version entries) (assoc :version (:reference-version entries)))}
     (core/lookup entries query)))
 
 (def ^:private window-remedy
@@ -33,22 +34,37 @@
 
 (defn doctor
   "Report installed capability honestly, the transport's kind and state, the control token's
-   status (never its value) and the remedy, naming the windowless way first."
+   status (never its value), the catalog version, and the remedy naming the windowless way first.
+   When the program's version (the headless CLI's MCP serverInfo.version) differs from the
+   catalog's :reference-version it says so in :versions."
   [entries transport]
   (let [info (when (and transport (satisfies? port/TransportInfo transport))
                (port/describe transport))
         kind (cond (nil? transport) :absent (:kind info) (:kind info) :else :injected)
         token (:token info)
-        hint (case kind
-               :headless (str "Headless: calls run `" (:cli info) " mcp --headless`, no window, no port, no token.")
-               :window (window-hint token)
-               :injected "Injected transport ready."
-               :absent (str "No transport configured. Without a window: put vectorcraft-cli 0.27.0 (inside the VectorCraft 0.27.0 AppImage, usr/bin/vectorcraft-cli) on PATH or set :cli / VECTORCRAFT_CLI. For the open window: set :control-port (or VECTORCRAFT_CONTROL_PORT) and give the control token."))]
-    {:ok (cond-> {:catalog {:revision (:reference-revision entries)
-                            :engine (count (:engine entries)) :mcp (count (:mcp entries))
-                            :control (count (:control entries))}
+        catalog-version (:reference-version entries)
+        program-version (:program info)
+        mismatch? (and catalog-version program-version (not= catalog-version program-version))
+        hint (cond
+               mismatch? (str "Version differs: the catalog is from VectorCraft " catalog-version
+                              " but the program reports " program-version ". Regenerate resources/hive_vectorcraft/catalog.edn"
+                              " with dev/extract_catalog.clj against that version. " (window-hint token))
+               :else (case kind
+                       :headless (str "Headless: calls run `" (:cli info) " mcp --headless`, no window, no port, no token.")
+                       :window (window-hint token)
+                       :injected "Injected transport ready."
+                       :absent (str "No transport configured. Without a window: put vectorcraft-cli 0.27.0 (inside the VectorCraft 0.27.0 AppImage, usr/bin/vectorcraft-cli) on PATH or set :cli / VECTORCRAFT_CLI. For the open window: set :control-port (or VECTORCRAFT_CONTROL_PORT) and give the control token.")))]
+    {:ok (cond-> {:catalog (cond-> {:revision (:reference-revision entries)
+                                    :engine (count (:engine entries)) :mcp (count (:mcp entries))
+                                    :control (count (:control entries))}
+                           catalog-version (assoc :version catalog-version))
                   :transport kind
                   :hint hint}
+           (or catalog-version program-version)
+           (assoc :versions (cond-> {}
+                              catalog-version (assoc :catalog catalog-version)
+                              program-version (assoc :program program-version)
+                              (and catalog-version program-version) (assoc :match? (not mismatch?))))
            (and (= kind :window) token) (assoc :token (cond-> (select-keys token [:status :source])
                                                         (:hint token) (assoc :hint (:hint token))))
            (= kind :headless) (assoc :cli (:cli info)))}))

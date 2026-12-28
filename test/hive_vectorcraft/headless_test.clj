@@ -93,6 +93,20 @@
     (is (str/includes? (:hint d) "mcp --headless"))
     (is (str/includes? (:hint d) "no window"))))
 
+(deftest doctor-reports-catalog-and-program-versions
+  (let [entries {:engine [{:id "shape.rectangle" :label "Rectangle"}] :mcp []
+                 :control ["engine.execute"] :reference-revision "afcec8a" :reference-version "0.27.0"}
+        t (headless/headless-transport {:cli (fake-cli) :getenv (fn [_] nil)})
+        _ (service/control entries t "document.inspect" {} 1)
+        d (:ok (service/doctor entries t))]
+    (try
+      (is (= "0.27.0" (get-in d [:catalog :version])))
+      (is (= {:catalog "0.27.0" :program "0.27.0" :match? true} (:versions d)))
+      (let [m (:ok (service/doctor (assoc entries :reference-version "0.26.0") t))]
+        (is (= {:catalog "0.26.0" :program "0.27.0" :match? false} (:versions m)))
+        (is (str/includes? (:hint m) "Version differs")))
+      (finally (port/close-transport! t)))))
+
 (deftest a-missing-program-is-a-refusal
   (let [t (headless/headless-transport {:cli "/nonexistent/vectorcraft-cli" :getenv (fn [_] nil)})
         r (service/control entries t "document.inspect" {} 1)]
