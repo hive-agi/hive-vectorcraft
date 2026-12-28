@@ -1,4 +1,10 @@
-{:absent {:kind :headless, :available? true, :cli "vectorcraft-cli"},
+{:absent
+ {:kind :headless,
+  :available? false,
+  :cli "vectorcraft-cli",
+  :program nil,
+  :hint
+  "Cannot start vectorcraft-cli: no such program. Install vectorcraft-cli 0.27.0 (inside the VectorCraft 0.27.0 AppImage, usr/bin/vectorcraft-cli) on PATH or set :cli / VECTORCRAFT_CLI."},
  :configured
  {:host "127.0.0.1", :port 7979, :connect-ms 2000, :timeout-ms 30000},
  :init-config

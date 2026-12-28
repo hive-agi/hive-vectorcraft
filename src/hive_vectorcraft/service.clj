@@ -4,7 +4,8 @@
             [hive-vectorcraft.schema :as schema]
             [hive-vectorcraft.core :as core]
             [hive-vectorcraft.port :as port]
-            [hive-vectorcraft.transport.auth :as auth]))
+            [hive-vectorcraft.transport.auth :as auth]
+            [clojure.string :as str]))
 
 (defn catalog
   "Describe the pinned vocabulary; query selects engine, mcp, control or one exact command id."
@@ -31,16 +32,26 @@
     (:token-missing :token-refused) (str (:hint token) " " auth/none-hint)
     "Transport ready; calls go to the running VectorCraft window."))
 
+(defn- headless-hint
+  "Doctor's hint for the windowless transport: why it cannot run, or what runs, what was passed
+   over and what was lost."
+  [{:keys [available? cli hint skipped last-end]}]
+  (if available?
+    (str/join " " (remove nil? [(str "Headless: calls run `" cli " mcp --headless`, no window, no port, no token.")
+                                skipped last-end]))
+    hint))
+
 (defn doctor
   "Report installed capability honestly, the transport's kind and state, the control token's
    status (never its value) and the remedy, naming the windowless way first."
   [entries transport]
+  (when (and transport (satisfies? port/TransportProbe transport)) (port/probe! transport))
   (let [info (when (and transport (satisfies? port/TransportInfo transport))
                (port/describe transport))
         kind (cond (nil? transport) :absent (:kind info) (:kind info) :else :injected)
         token (:token info)
         hint (case kind
-               :headless (str "Headless: calls run `" (:cli info) " mcp --headless`, no window, no port, no token.")
+               :headless (headless-hint info)
                :window (window-hint token)
                :injected "Injected transport ready."
                :absent (str "No transport configured. Without a window: put vectorcraft-cli 0.27.0 (inside the VectorCraft 0.27.0 AppImage, usr/bin/vectorcraft-cli) on PATH or set :cli / VECTORCRAFT_CLI. For the open window: set :control-port (or VECTORCRAFT_CONTROL_PORT) and give the control token."))]
@@ -51,7 +62,7 @@
                   :hint hint}
            (and (= kind :window) token) (assoc :token (cond-> (select-keys token [:status :source])
                                                         (:hint token) (assoc :hint (:hint token))))
-           (= kind :headless) (assoc :cli (:cli info)))}))
+           (= kind :headless) (assoc :cli (:cli info) :available? (:available? info)))}))
 
 (defn- dispatch!
   "Send one validated request and normalise the outcome; a token refusal keeps its kind."

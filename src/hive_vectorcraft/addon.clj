@@ -20,26 +20,19 @@
    the loopback window transport (carrying :token-ref when configured; it sends the VectorCraft
    0.27.0 control-token handshake whenever a token resolves). Otherwise the windowless headless
    transport driving `vectorcraft-cli mcp --headless`: :cli (or VECTORCRAFT_CLI) names the program,
-   :read-roots / :write-roots confine files. Never holds a token value."
+   :read-roots / :write-roots confine files, :timeout-ms limits one request. Never holds a token
+   value."
   ([cfg configuration] (resolve-transport cfg configuration #(System/getenv ^String %)))
   ([cfg configuration getenv]
-   (let [env (or getenv #(System/getenv ^String %))]
-     (or (:transport cfg)
-         (:transport configuration)
-         (let [port (or (:control-port cfg) (:control-port configuration)
-                        (some-> (env-value env "VECTORCRAFT_CONTROL_PORT") parse-long))
-               token-ref (or (:token-ref cfg) (:token-ref configuration))]
-           (if port
-             (socket/socket-transport (cond-> {:port port}
-                                        token-ref (assoc :token-ref token-ref)))
-             (let [cli (or (:cli cfg) (:cli configuration) (env-value env "VECTORCRAFT_CLI"))]
-               (headless/headless-transport
-                 (cond-> {:getenv env}
-                   cli (assoc :cli cli)
-                   (:read-roots cfg) (assoc :read-roots (vec (:read-roots cfg)))
-                   (:write-roots cfg) (assoc :write-roots (vec (:write-roots cfg)))
-                   (:args cfg) (assoc :args (vec (:args cfg)))
-                   (:env cfg) (assoc :env (:env cfg)))))))))))
+   (let [env (or getenv #(System/getenv ^String %))
+         both (merge configuration cfg)
+         port (or (:control-port both) (some-> (env-value env "VECTORCRAFT_CONTROL_PORT") parse-long))]
+     (cond
+       (:transport both) (:transport both)
+       port (socket/socket-transport (assoc (select-keys both [:token-ref :timeout-ms]) :port port))
+       :else (headless/headless-transport
+               (assoc (select-keys both [:cli :args :env :read-roots :write-roots :timeout-ms :start-timeout-ms])
+                      :getenv env))))))
 
 (defn tool
   "Construct the one consolidated tool descriptor; clients discover commands through catalog."
@@ -76,22 +69,29 @@
                   {:isError true :content [{:type "text" :text (str (get-in outcome [:error :kind]) ": " (get-in outcome [:error :hint]))}]}
                   {:content [{:type "text" :text (pr-str (:ok outcome))}]})))})
 
+(defn- closer
+  "A function that closes `transport`. It holds today's protocol function: after a reload of the
+   port namespace the transport still implements the protocol it was built with, not the new one."
+  [transport]
+  (if (satisfies? port/TransportLifecycle transport)
+    (let [close port/close-transport!] #(close transport))
+    (constantly nil)))
+
 (defrecord VectorcraftAddon [state configuration]
   addon/IAddon
   (addon-id [_] "hive.vectorcraft")
   (addon-type [_] :external)
   (capabilities [_] #{:tools :health-reporting})
-  (initialize! [_ cfg]
-    (reset! state {:catalog (catalog/load-catalog)
-                   :transport (resolve-transport cfg configuration)})
+  (initialize! [this cfg]
+    (addon/shutdown! this)
+    (let [transport (resolve-transport cfg configuration (:getenv configuration))]
+      (reset! state {:catalog (catalog/load-catalog) :transport transport :close (closer transport)}))
     (if (:error (:catalog @state))
       {:success? false :errors [(get-in @state [:catalog :error :hint])]}
       {:success? true :errors []}))
   (shutdown! [_]
-    (when-let [t (:transport @state)]
-      (when (satisfies? port/TransportLifecycle t)
-        (port/close-transport! t)))
-    (reset! state {})
+    (let [[{:keys [close]}] (reset-vals! state {})]
+      (when close (close)))
     nil)
   (tools [_] (if-let [entries (:catalog @state)] [(tool entries (:transport @state))] []))
   (schema-extensions [_] {})
@@ -106,9 +106,12 @@
       {:status (if ok? :ok :degraded)
        :details (cond
                   (nil? t) {:transport :absent :hint service/no-transport-hint}
-                  info (cond-> {:transport (:kind info)} (:cli info) (assoc :cli (:cli info))
-                               (and (= :window (:kind info)) (:token info))
-                               (assoc :token (select-keys (:token info) [:status :source])))
+                  info (cond-> {:transport (:kind info)}
+                         (:cli info) (assoc :cli (:cli info))
+                         (:hint info) (assoc :hint (:hint info))
+                         (:last-end info) (assoc :last-end (:last-end info))
+                         (and (= :window (:kind info)) (:token info))
+                         (assoc :token (select-keys (:token info) [:status :source])))
                   :else {:transport :injected})})))
 
 (defn addon-ctor

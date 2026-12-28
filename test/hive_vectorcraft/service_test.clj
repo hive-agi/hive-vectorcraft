@@ -47,7 +47,7 @@
       (is (= true (:isError (handler {"command" "wrong"}))))
       (is (not (:isError (handler {"command" "doctor"})))))
     (protocol/shutdown! instance))
-  (let [instance (addon/addon-ctor {})]
+  (let [instance (addon/addon-ctor {:getenv (constantly nil)})]
     (is (:success? (protocol/initialize! instance {})))
     (is (= :headless (:transport (:details (protocol/health instance)))))
     (protocol/shutdown! instance)))

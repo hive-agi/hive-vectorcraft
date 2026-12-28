@@ -8,7 +8,8 @@
             [hive-vectorcraft.addon :as addon]
             [hive-vectorcraft.port :as port]
             [hive-vectorcraft.service :as service]
-            [hive-vectorcraft.transport.headless :as headless])
+            [hive-vectorcraft.transport.headless :as headless]
+            [hive-vectorcraft.fake-cli :as fake])
   (:import (hive_vectorcraft.transport.headless HeadlessTransport)
            (java.nio.file Files)
            (java.nio.file.attribute FileAttribute PosixFilePermissions)))
@@ -51,13 +52,14 @@
 
 (deftrifecta mcp-result-contract headless/mcp-result
   {:golden-path "test/golden/mcp-result.edn"
-   :cases {:json {:result {:content [{:type "text" :text "{\"ok\": 1}"}] :isError false}}
-           :text {:result {:content [{:type "text" :text "plain"}] :isError false}}
-           :is-error {:result {:content [{:type "text" :text "boom"}] :isError true}}
-           :rpc-error {:error {:code -32602 :message "bad"}}}
-   :apply? true :gen (gen/fmap (fn [s] {:result {:content [{:type "text" :text s}] :isError false}}) gen/string-ascii)
-   :pred #(or (contains? % :ok) (contains? :error %)) :num-tests 20
-   :mutations [["ignore-isError" (fn [r] {:ok (get-in r [:result :content 0 :text])})]]})
+   :cases {:json [{:result {:content [{:type "text" :text "{\"ok\": 1}"}] :isError false}}]
+           :text [{:result {:content [{:type "text" :text "plain"}] :isError false}}]
+           :picture [{:result {:content [{:type "image" :data "QUJD"} {:type "text" :text "{\"width\": 40}"}]}}]
+           :is-error [{:result {:content [{:type "text" :text "boom"}] :isError true}}]
+           :rpc-error [{:error {:code -32602 :message "bad"}}]}
+   :apply? true :gen (gen/fmap (fn [s] [{:result {:content [{:type "text" :text s}] :isError false}}]) gen/string-ascii)
+   :pred #(and (true? (:ok %)) (contains? % :result)) :num-tests 20
+   :mutations [["ignore-isError" (fn [r] {:ok true :result (get-in r [:result :content 0 :text])})]]})
 
 (deftest headless-transport-drives-an-mcp-child
   (let [t (headless/headless-transport {:cli (fake-cli) :getenv (fn [_] nil)})]
@@ -74,9 +76,11 @@
         (is (= :vectorcraft/upstream-error (get-in (service/call entries t "boom" {} 9) [:error :kind]))))
       (testing "an uncatalogued control method is refused before any child call"
         (is (= :vectorcraft/unknown-method (get-in (service/control entries t "ui.dialog.confirm" {} 10) [:error :kind]))))
-      (testing "the child is one process, closed by close-transport!"
-        (is (nil? (port/close-transport! t)))
-        (is (empty? (:proc @(:state t))))))))
+      (testing "calls at the same time each get their own answer"
+        (is (= (range 40)
+               (map #(get-in % [:ok :arguments :params :n])
+                    (pmap #(service/call entries t "shape.rectangle" {:n %} %) (range 40))))))
+      (finally (is (nil? (port/close-transport! t)))))))
 
 (deftest headless-is-the-default-without-a-control-port
   (let [d (addon/resolve-transport {} {} (fn [_] nil))]
@@ -87,7 +91,7 @@
     (is (= :window (:kind (port/describe w))))))
 
 (deftest doctor-names-the-windowless-way
-  (let [t (headless/headless-transport {:getenv (fn [_] nil)})
+  (let [t (headless/headless-transport {:cli (fake/install! (fake/tmp-dir) "0.27.0") :getenv (constantly nil)})
         d (:ok (service/doctor entries t))]
     (is (= :headless (:transport d)))
     (is (str/includes? (:hint d) "mcp --headless"))

@@ -27,6 +27,14 @@ The three details are crops of the same live render, not separate runs.
 {"command":"call","engine_command":"file.new","params":{"width":600,"height":400}}
 ```
 
+What the session without a window does:
+
+- **Program**: `:cli`, else `VECTORCRAFT_CLI`, else the first `vectorcraft-cli` on `PATH` that is 0.27.0 or newer. An older one on `PATH` is passed over (doctor names it); an older one that you configured is refused with its version.
+- **Time limit**: `:timeout-ms` for one request (default 120000). A program that does not answer in time is ended, and the next call starts a new session. So does a program that crashed. Unsaved documents of the ended session are lost, and doctor says so; no command is sent a second time.
+- **Files**: `:read-roots` and `:write-roots` (lists of folders) confine what it may read and write.
+- **Control methods**: 8 of the 28 work: `engine.execute`, `engine.commands`, `document.inspect`, `ui.render`, `ui.screenshot`, `app.open`, `app.save` and `app.export`. The other 20 (`ui.inspect`, `ui.click`, `ui.menu.*`, `ui.dialog.*`, `app.quit` ...) act on the open window and are refused with `:vectorcraft/needs-window`.
+- **Pictures**: `ui.render` and `ui.screenshot` with a `path` write the PNG and answer its size and path; the picture itself is not in the answer.
+
 ### The open window (optional)
 
 To drive the running desktop app instead, configure a port and start VectorCraft 0.27.0 with a control token file (owner-only, mode 600; the app rejects a file other users can read, and creates it if missing):
