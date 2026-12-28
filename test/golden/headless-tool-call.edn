@@ -1,0 +1,7 @@
+{:engine
+ {"name" "run_command",
+  "arguments" {"command" "shape.rectangle", "params" {"x" 2}}},
+ :inspect {"name" "doc_inspect", "arguments" {"depth" 0}},
+ :unknown-method
+ {"name" "run_command",
+  "arguments" {"command" "ui.dialog.confirm", "params" {}}}}

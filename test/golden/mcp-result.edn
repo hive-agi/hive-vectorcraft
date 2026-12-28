@@ -1,0 +1,4 @@
+{:is-error {:ok true, :result nil},
+ :json {:ok true, :result nil},
+ :rpc-error {:ok true, :result nil},
+ :text {:ok true, :result nil}}

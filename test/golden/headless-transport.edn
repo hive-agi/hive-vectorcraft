@@ -1,0 +1,2 @@
+{:cli {:args ["mcp" "--headless"], :cli "/opt/vectorcraft-cli"},
+ :default {:args ["mcp" "--headless"], :cli "vectorcraft-cli"}}

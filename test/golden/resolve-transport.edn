@@ -1,4 +1,4 @@
-{:absent nil,
+{:absent {:kind :headless, :available? true, :cli "vectorcraft-cli"},
  :configured
  {:host "127.0.0.1", :port 7979, :connect-ms 2000, :timeout-ms 30000},
  :init-config

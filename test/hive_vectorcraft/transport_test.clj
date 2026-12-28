@@ -20,9 +20,13 @@
               :reference-revision "65c5953"})
 
 (defn- transport-view
-  "Project a resolved transport to comparable data: a socket transport becomes its config."
+  "Project a resolved transport to comparable data: a socket transport becomes its config, any
+   other transport its describe map."
   [t]
-  (if (instance? SocketTransport t) (:config t) t))
+  (cond
+    (instance? SocketTransport t) (:config t)
+    (satisfies? port/TransportInfo t) (port/describe t)
+    :else t))
 
 (deftrifecta control-contract service/control
   {:golden-path "test/golden/service-control.edn"
@@ -39,14 +43,14 @@
 
 (deftrifecta resolve-transport-contract addon/resolve-transport
   {:golden-path "test/golden/resolve-transport.edn"
-   :cases {:injected [{:transport :injected-port} {:control-port 7979}]
-           :configured [{} {:control-port 7979}]
-           :init-config [{:control-port 8080} {}]
-           :absent [{} {}]}
+   :cases {:injected [{:transport :injected-port} {:control-port 7979} nil]
+           :configured [{} {:control-port 7979} nil]
+           :init-config [{:control-port 8080} {} nil]
+           :absent [{} {} nil]}
    :apply? true :xf transport-view
-   :gen (gen/tuple (gen/return {}) (gen/fmap #(hash-map :control-port %) (gen/choose 1 65535)))
+   :gen (gen/tuple (gen/return {}) (gen/fmap #(hash-map :control-port %) (gen/choose 1 65535)) (gen/return nil))
    :pred #(= "127.0.0.1" (:host (transport-view %))) :num-tests 80
-   :mutations [["ignore-config" (fn [_cfg _configuration] nil)]]})
+   :mutations [["ignore-config" (fn [_cfg _configuration _getenv] nil)]]})
 
 (deftrifecta socket-transport-contract socket/socket-transport
   {:golden-path "test/golden/socket-transport.edn"
