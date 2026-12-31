@@ -35,24 +35,39 @@
     (is (= 1 (count @calls)))
     (is (= :vectorcraft/no-transport (get-in (service/call entries nil "shape.rectangle" {} 1) [:error :kind])))))
 
-(deftest addon-mounts-without-transport
-  (let [instance (addon/addon-ctor {})]
+(deftest addon-mounts-without-a-configured-window
+  (let [instance (addon/addon-ctor {:transport (stub/stub {:ok true :result {:id 7}})})]
     (is (:success? (protocol/initialize! instance {})))
-    (is (= :degraded (:status (protocol/health instance))))
+    (is (= :ok (:status (protocol/health instance))))
     (let [definition (first (protocol/tools instance))
           handler (:handler definition)]
       (is (= "vectorcraft" (:name definition)))
-      (is (= true (:isError (handler {"command" "call" "engine_command" "shape.rectangle"}))))
       (is (= true (:isError (handler {"command" "call" "engine_command" "shape.rectangle" "params" nil}))))
       (is (= true (:isError (handler {"command" "call" "engine_command" "shape.rectangle" "id" -1}))))
       (is (= true (:isError (handler {"command" "wrong"}))))
       (is (not (:isError (handler {"command" "doctor"})))))
+    (protocol/shutdown! instance))
+  (let [instance (addon/addon-ctor {:getenv (constantly nil)})]
+    (is (:success? (protocol/initialize! instance {})))
+    (is (= :headless (:transport (:details (protocol/health instance)))))
     (protocol/shutdown! instance)))
 
 (deftest reference-catalog-loaded
   (let [actual (catalog/load-catalog)]
-    (is (= 793 (count (:engine actual))))
+    (is (= 1185 (count (:engine actual))))
+    (is (= "0.27.0" (:reference-version actual)))
     (is (= 33 (count (:mcp actual))))
     (is (= 28 (count (:control actual))))
     (is (some #(= "ui.dialog.confirm" %) (:control actual)))
     (is (not-any? #(= ".confirm" %) (:control actual)))))
+
+(deftest catalog-holds-every-kind-of-headless-command
+  (let [entry (into {} (map (juxt :id identity)) (:engine (catalog/load-catalog)))]
+    (doseq [[kind id label] [["a read command, cmd!(query ...)" "document.node" "Inspect Object"]
+                             ["built by the text style macro" "charStyle.apply" "Apply Character Style"]
+                             ["beside that macro" "paraStyle.edit" "Edit Paragraph Style"]
+                             ["added by the headless server" "tool.select" "Select Tool"]]]
+      (is (= label (:label (entry id))) kind)
+      (is (string? (:params (entry id))) kind))
+    (is (nil? (entry "ui.action.play")) "a command of the open window is not callable by id")
+    (is (not-any? #(re-find #"\\\n" (str (:params %))) (vals entry)))))

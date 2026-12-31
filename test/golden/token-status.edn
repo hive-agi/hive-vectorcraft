@@ -1,0 +1,14 @@
+{:configured
+ {:status :configured,
+  :source "environment variable VECTORCRAFT_CONTROL_TOKEN",
+  :hint nil},
+ :missing
+ {:status :token-missing,
+  :source "environment variable VECTORCRAFT_CONTROL_TOKEN",
+  :hint
+  "VECTORCRAFT_CONTROL_TOKEN is not set in the hive JVM's environment; export the token VectorCraft was started with before starting hive, or use :token-ref {:scheme :file :path ...}."},
+ :none
+ {:status :none,
+  :source nil,
+  :hint
+  "token wanted, none configured: VectorCraft 0.27.0 refuses a connection without its control token. Start it with --control-token-file FILE (or --control-token) and set VECTORCRAFT_CONTROL_TOKEN_FILE (or export VECTORCRAFT_CONTROL_TOKEN) for hive, or configure :token-ref; without a window, unset :control-port and hive uses vectorcraft-cli mcp --headless, which needs no window, port or token."}}

@@ -3,4 +3,4 @@
   {:catalog {:revision "65c5953", :engine 1, :mcp 1, :control 1},
    :transport :absent,
    :hint
-   "No live transport in wave 1; inject a ControlTransport. A future cljw loopback client or Rust cdylib adapter can implement this port."}}}
+   "No transport configured. Without a window: put vectorcraft-cli 0.27.0 (inside the VectorCraft 0.27.0 AppImage, usr/bin/vectorcraft-cli) on PATH or set :cli / VECTORCRAFT_CLI. For the open window: set :control-port (or VECTORCRAFT_CONTROL_PORT) and give the control token."}}}

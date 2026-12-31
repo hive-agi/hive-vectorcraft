@@ -1,0 +1,5 @@
+{:is-error {:ok false, :error "boom"},
+ :json {:ok true, :result {:ok 1}},
+ :picture {:ok true, :result {:width 40}},
+ :rpc-error {:ok false, :error "bad"},
+ :text {:ok true, :result "plain"}}
