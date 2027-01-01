@@ -1,5 +1,14 @@
 # hive-vectorcraft
 
+<!-- hive-badges -->
+
+[![Clojars Project](https://img.shields.io/clojars/v/io.github.hive-agi/hive-vectorcraft.svg)](https://clojars.org/io.github.hive-agi/hive-vectorcraft)
+[![cljdoc](https://cljdoc.org/badge/io.github.hive-agi/hive-vectorcraft)](https://cljdoc.org/d/io.github.hive-agi/hive-vectorcraft/CURRENT)
+[![release](https://github.com/hive-agi/hive-vectorcraft/actions/workflows/release.yml/badge.svg)](https://github.com/hive-agi/hive-vectorcraft/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+
+<!-- /hive-badges -->
+
 An agent can draw, inspect, render and export vector art in VectorCraft through hive's `vectorcraft` tool, without a window (`vectorcraft-cli mcp --headless`, the default) or in the open VectorCraft window (`--control <port>` with its control token, VectorCraft 0.27.0).
 
 ![Golden comb drawn through the live VectorCraft control channel](docs/showcase/hive-golden-comb.png)
